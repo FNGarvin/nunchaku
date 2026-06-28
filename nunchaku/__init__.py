@@ -6,6 +6,10 @@ from .models import (
     NunchakuSanaTransformer2DModel,
     NunchakuT5EncoderModel,
     NunchakuZImageTransformer2DModel,
+    NunchakuQwenEncoderModel,
+    NunchakuQwen2VLEditEncoderModel,
+    NunchakuQwen2VLTextEncoderModel,
+    NunchakuQwen3TextEncoderModel,
 )
 
 __all__ = [
@@ -16,4 +20,8 @@ __all__ = [
     "NunchakuFlux2Transformer2DModel",
     "NunchakuQwenImageTransformer2DModel",
     "NunchakuZImageTransformer2DModel",
+    "NunchakuQwenEncoderModel",
+    "NunchakuQwen2VLEditEncoderModel",
+    "NunchakuQwen2VLTextEncoderModel",
+    "NunchakuQwen3TextEncoderModel",
 ]
