@@ -1,4 +1,5 @@
 from .models import (
+    NunchakuChromaTransformer2dModel,
     NunchakuFlux2Transformer2DModel,
     NunchakuFluxTransformer2dModel,
     NunchakuFluxTransformer2DModelV2,
@@ -13,6 +14,7 @@ from .models import (
 )
 
 __all__ = [
+    "NunchakuChromaTransformer2dModel",
     "NunchakuFluxTransformer2dModel",
     "NunchakuSanaTransformer2DModel",
     "NunchakuT5EncoderModel",

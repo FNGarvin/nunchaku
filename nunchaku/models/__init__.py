@@ -5,6 +5,7 @@ from .text_encoders.qwen2_vl_text_encoder import NunchakuQwen2VLTextEncoderModel
 from .text_encoders.qwen3_text_encoder import NunchakuQwen3TextEncoderModel
 
 from .transformers import (
+    NunchakuChromaTransformer2dModel,
     NunchakuFlux2Transformer2DModel,
     NunchakuFluxTransformer2dModel,
     NunchakuFluxTransformer2DModelV2,
@@ -14,6 +15,7 @@ from .transformers import (
 )
 
 __all__ = [
+    "NunchakuChromaTransformer2dModel",
     "NunchakuFluxTransformer2dModel",
     "NunchakuSanaTransformer2DModel",
     "NunchakuT5EncoderModel",
