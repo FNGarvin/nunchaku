@@ -57,7 +57,7 @@ dataset = [
 )
 def test_krea2_turbo(rank: int, expected_lpips: dict[str, float]):
     if f"{precision}-{dtype_str}" not in expected_lpips:
-        return
+        pytest.skip(f"No LPIPS threshold configured for {precision}-{dtype_str}")
 
     if not already_generate(save_dir_16bit, len(dataset)):
         pipe = Krea2Pipeline.from_pretrained(repo_id, torch_dtype=torch_dtype).to("cuda")

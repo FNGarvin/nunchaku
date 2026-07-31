@@ -826,4 +826,4 @@ class NunchakuFlux2Transformer2DModel(Flux2Transformer2DModel, NunchakuModelLoad
         if getattr(self, "offload", False) and device_arg_or_kwarg_present:
             warn("Skipping moving the model to GPU as offload is enabled", UserWarning)
             return self
-        return super(type(self), self).to(*args, **kwargs)
+        return super().to(*args, **kwargs)

@@ -430,7 +430,7 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
         if getattr(self, "offload", False) and device_arg_or_kwarg_present:
             warn("Skipping moving the model to GPU as offload is enabled", UserWarning)
             return self
-        return super(type(self), self).to(*args, **kwargs)
+        return super().to(*args, **kwargs)
 
     def _iter_blocks(self, blocks, offload_manager):
         """Yield (index, block) with transparent offload management."""

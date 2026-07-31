@@ -146,8 +146,6 @@ class NunchakuQwen2VLEditEncoderModel(BaseNunchakuQwenEncoderModel):
             )
         if (pixel_values is not None or image_grid_thw is not None) and input_ids is None and inputs_embeds is None:
             raise ValueError("Multimodal edit encoding requires `input_ids` or `inputs_embeds` to place vision tokens.")
-        if rope_deltas is not None:
-            self.model.rope_deltas = rope_deltas
         return self.model(
             input_ids=input_ids,
             attention_mask=attention_mask,
