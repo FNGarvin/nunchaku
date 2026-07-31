@@ -6,40 +6,57 @@ name: On-Demand Wheel Build
 # once rather than autodetecting the local GPU, so no physical GPU needs to be present at build
 # time -- only the CUDA toolkit (for nvcc) and, on Windows, the MSVC compiler.
 #
-# Targets (see the matrix below for exact pins):
+# Targets (see the `prepare` job for exact pins). Pick one from the "targets" input when
+# dispatching, or "all" (the default) to build every target in one run:
 #   - linux-py312-torch2.11-cu130   matches the RunPod deployment
 #   - win-py310-torch2.12-cu130     matches this fork's local Windows dev venv
 #   - win-py313-torch2.13-cu130     matches the current ComfyUI portable bundle
 
 on:
   workflow_dispatch:
+    inputs:
+      targets:
+        description: "Which target(s) to build"
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - linux-py312-torch2.11-cu130
+          - win-py310-torch2.12-cu130
+          - win-py313-torch2.13-cu130
 
 jobs:
+  prepare:
+    name: Select build targets
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.filter.outputs.matrix }}
+    steps:
+      - id: filter
+        run: |
+          FULL='[
+            {"name":"linux-py312-torch2.11-cu130","os":"ubuntu-latest","python":"3.12","torch":"2.11.0","torchvision":"0.26.0","cuda":"13.0"},
+            {"name":"win-py310-torch2.12-cu130","os":"windows-latest","python":"3.10","torch":"2.12.0","torchvision":"0.27.0","cuda":"13.0"},
+            {"name":"win-py313-torch2.13-cu130","os":"windows-latest","python":"3.13","torch":"2.13.0","torchvision":"0.28.0","cuda":"13.0"}
+          ]'
+          TARGET="${{ inputs.targets }}"
+          if [ "$TARGET" == "all" ]; then
+            MATRIX=$(echo "$FULL" | jq -c '.')
+          else
+            MATRIX=$(echo "$FULL" | jq -c --arg t "$TARGET" '[.[] | select(.name == $t)]')
+          fi
+          echo "Selected targets: $MATRIX"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: prepare
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: linux-py312-torch2.11-cu130
-            os: ubuntu-latest
-            python: "3.12"
-            torch: "2.11.0"
-            torchvision: "0.26.0"
-            cuda: "13.0"
-          - name: win-py310-torch2.12-cu130
-            os: windows-latest
-            python: "3.10"
-            torch: "2.12.0"
-            torchvision: "0.27.0"
-            cuda: "13.0"
-          - name: win-py313-torch2.13-cu130
-            os: windows-latest
-            python: "3.13"
-            torch: "2.13.0"
-            torchvision: "0.28.0"
-            cuda: "13.0"
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
 
     steps:
       - name: Checkout
