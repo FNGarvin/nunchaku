@@ -1,0 +1,125 @@
+name: On-Demand Wheel Build
+
+# Manually-triggered wheel build for three specific deployment targets, run entirely on
+# GitHub-hosted runners (no self-hosted GPU runner required). Nunchaku's own release process
+# builds with NUNCHAKU_INSTALL_MODE=ALL, which compiles for every supported SM architecture at
+# once rather than autodetecting the local GPU, so no physical GPU needs to be present at build
+# time -- only the CUDA toolkit (for nvcc) and, on Windows, the MSVC compiler.
+#
+# Targets (see the matrix below for exact pins):
+#   - linux-py312-torch2.11-cu130   matches the RunPod deployment
+#   - win-py310-torch2.12-cu130     matches this fork's local Windows dev venv
+#   - win-py313-torch2.13-cu130     matches the current ComfyUI portable bundle
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-py312-torch2.11-cu130
+            os: ubuntu-latest
+            python: "3.12"
+            torch: "2.11.0"
+            torchvision: "0.26.0"
+            cuda: "13.0"
+          - name: win-py310-torch2.12-cu130
+            os: windows-latest
+            python: "3.10"
+            torch: "2.12.0"
+            torchvision: "0.27.0"
+            cuda: "13.0"
+          - name: win-py313-torch2.13-cu130
+            os: windows-latest
+            python: "3.13"
+            torch: "2.13.0"
+            torchvision: "0.28.0"
+            cuda: "13.0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      # ---------------------------------------------------------------------------------------
+      # Linux: fully containerized, mirrors scripts/build_linux_wheel.sh. No local CUDA/toolchain
+      # setup needed -- everything lives inside the manylinux+CUDA image.
+      # ---------------------------------------------------------------------------------------
+      - name: Build wheel (Linux, dockerized manylinux + CUDA)
+        if: runner.os == 'Linux'
+        run: |
+          set -ex
+          CUDA_SHORT=$(echo "${{ matrix.cuda }}" | tr -d .)
+          PY_TAG=$(echo "${{ matrix.python }}" | tr -d .)
+          docker run --rm \
+            -v "$(pwd)":/nunchaku \
+            "pytorch/manylinux2_28-builder:cuda${{ matrix.cuda }}" \
+            bash -c "
+              set -ex
+              cd /nunchaku && rm -rf build dist
+              PYROOT=/opt/python/cp${PY_TAG}-cp${PY_TAG}
+              \$PYROOT/bin/pip install --no-cache-dir \
+                torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }} \
+                --index-url https://download.pytorch.org/whl/cu${CUDA_SHORT}
+              \$PYROOT/bin/pip install --no-cache-dir build ninja wheel setuptools packaging
+              export NUNCHAKU_INSTALL_MODE=ALL
+              export NUNCHAKU_BUILD_WHEELS=1
+              \$PYROOT/bin/python -m build --wheel --no-isolation
+            "
+
+      # ---------------------------------------------------------------------------------------
+      # Windows: native build. windows-latest ships MSVC Build Tools already; CUDA is not
+      # preinstalled, so add it explicitly. Uses uv (not conda) for the build env.
+      # ---------------------------------------------------------------------------------------
+      - name: Install CUDA toolkit
+        if: runner.os == 'Windows'
+        uses: Jimver/cuda-toolkit@v0.2.35
+        id: cuda-toolkit
+        with:
+          cuda: "${{ matrix.cuda }}.0"
+          method: "network"
+          use-github-cache: true
+
+      - name: Install uv
+        if: runner.os == 'Windows'
+        uses: astral-sh/setup-uv@v9.0.0
+
+      - name: Build wheel (Windows, native MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
+        env:
+          CUDA_PATH: ${{ steps.cuda-toolkit.outputs.CUDA_PATH }}
+        run: |
+          set CUDA_SHORT=${{ matrix.cuda }}
+          set CUDA_SHORT=%CUDA_SHORT:.=%
+
+          uv python install ${{ matrix.python }}
+          uv venv --python ${{ matrix.python }} .build-venv
+          call .build-venv\Scripts\activate.bat
+
+          uv pip install ninja setuptools wheel build packaging
+          uv pip install --no-cache-dir torch==${{ matrix.torch }} torchvision==${{ matrix.torchvision }} --index-url https://download.pytorch.org/whl/cu%CUDA_SHORT%
+
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VSPATH=%%i
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat"
+
+          set NUNCHAKU_INSTALL_MODE=ALL
+          set NUNCHAKU_BUILD_WHEELS=1
+          set NVCC_PREPEND_FLAGS=-allow-unsupported-compiler
+          set DISTUTILS_USE_SDK=1
+
+          if exist build rd /s /q build
+          python -m build --wheel --no-isolation
+
+      - name: Upload wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nunchaku-wheel-${{ matrix.name }}
+          path: dist/*.whl
+          if-no-files-found: error
