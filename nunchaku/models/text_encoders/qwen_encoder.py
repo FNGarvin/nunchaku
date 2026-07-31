@@ -4,9 +4,9 @@ from pathlib import Path
 
 import safetensors
 
-from .qwen_common import load_qwen_checkpoint_metadata, resolve_checkpoint_path
 from .qwen2_vl_edit_encoder import NunchakuQwen2VLEditEncoderModel
 from .qwen2_vl_text_encoder import NunchakuQwen2VLTextEncoderModel
+from .qwen_common import load_qwen_checkpoint_metadata, resolve_checkpoint_path
 
 try:
     from .qwen3_text_encoder import NunchakuQwen3TextEncoderModel

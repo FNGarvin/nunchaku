@@ -50,9 +50,7 @@ class NunchakuQwen2VLEditEncoderModel(BaseNunchakuQwenEncoderModel):
     @classmethod
     def _validate_config(cls, config_dict: dict[str, tp.Any], metadata: NunchakuQwenCheckpointMetadata) -> None:
         text_config = (
-            config_dict.get("text_config")
-            if isinstance(config_dict.get("text_config"), dict)
-            else config_dict
+            config_dict.get("text_config") if isinstance(config_dict.get("text_config"), dict) else config_dict
         )
         rope_scaling = text_config.get("rope_scaling")
         if rope_scaling is None:
@@ -62,8 +60,7 @@ class NunchakuQwen2VLEditEncoderModel(BaseNunchakuQwenEncoderModel):
             )
         if not isinstance(rope_scaling, dict) or "mrope_section" not in rope_scaling:
             raise ValueError(
-                "Invalid `rope_scaling` in exported Qwen text metadata. "
-                "Expected a dict containing `mrope_section`."
+                "Invalid `rope_scaling` in exported Qwen text metadata. " "Expected a dict containing `mrope_section`."
             )
 
     @classmethod

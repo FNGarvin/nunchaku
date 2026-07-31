@@ -5,10 +5,11 @@ Python-only Nunchaku runtime for FLUX.2 transformers.
 import gc
 import json
 import math
-from pathlib import Path
 import os
-import torch
+from pathlib import Path
 from warnings import warn
+
+import torch
 from diffusers.models.attention_dispatch import dispatch_attention_fn
 from diffusers.models.embeddings import apply_rotary_emb
 from diffusers.models.modeling_outputs import Transformer2DModelOutput
@@ -32,6 +33,7 @@ except ImportError:
             return func
 
         return decorator
+
 
 from ..._C.ops import attention_fp16
 from ...ops.fused import fused_qkv_norm_rottary
@@ -101,7 +103,9 @@ def _pack_flux2_rotary_emb(freqs_cis: tuple[torch.Tensor, torch.Tensor]) -> torc
     return pack_rotemb(pad_tensor(rotemb, 256, 1))
 
 
-def _alloc_packed_qkv(batch_size: int, heads: int, num_tokens: int, head_dim: int, device: torch.device, pad_size: int = 256):
+def _alloc_packed_qkv(
+    batch_size: int, heads: int, num_tokens: int, head_dim: int, device: torch.device, pad_size: int = 256
+):
     num_tokens_pad = math.ceil(num_tokens / pad_size) * pad_size
     query = torch.empty(batch_size, heads, num_tokens_pad, head_dim, dtype=torch.float16, device=device)
     key = torch.empty_like(query)
@@ -200,7 +204,11 @@ class NunchakuFlux2Attention(Flux2Attention):
                 self.norm_added_q,
                 self.norm_added_k,
                 image_rotary_emb[1],
-                output=(query[:, :, :num_txt_tokens_pad], key[:, :, :num_txt_tokens_pad], value[:, :, :num_txt_tokens_pad]),
+                output=(
+                    query[:, :, :num_txt_tokens_pad],
+                    key[:, :, :num_txt_tokens_pad],
+                    value[:, :, :num_txt_tokens_pad],
+                ),
                 attn_tokens=num_txt_tokens,
             )
             attention_output = torch.empty(
@@ -350,7 +358,9 @@ class NunchakuFlux2ParallelSelfAttention(Flux2ParallelSelfAttention):
         # Keep clear parameter names for export/runtime alignment.
         with torch.device("meta"):
             qkv_proj = torch.nn.Linear(other.query_dim, other.inner_dim * 3, bias=other.use_bias)
-            mlp_fc1 = torch.nn.Linear(other.query_dim, other.mlp_hidden_dim * other.mlp_mult_factor, bias=other.use_bias)
+            mlp_fc1 = torch.nn.Linear(
+                other.query_dim, other.mlp_hidden_dim * other.mlp_mult_factor, bias=other.use_bias
+            )
             out_proj = torch.nn.Linear(other.inner_dim, other.out_dim, bias=other.to_out.bias is not None)
             mlp_fc2 = torch.nn.Linear(other.mlp_hidden_dim, other.out_dim, bias=other.to_out.bias is not None)
         self.qkv_proj = SVDQW4A4Linear.from_linear(qkv_proj, **kwargs)
@@ -375,7 +385,12 @@ class NunchakuFlux2ParallelSelfAttention(Flux2ParallelSelfAttention):
         kv_cache_mode = kwargs.get("kv_cache_mode", None)
         num_txt_tokens = int(kwargs.get("num_txt_tokens", 0))
         num_ref_tokens = int(kwargs.get("num_ref_tokens", 0))
-        use_packed_fp16 = kv_cache_mode is None and torch.is_tensor(image_rotary_emb) and image_rotary_emb.ndim == 3 and hidden_states.is_cuda
+        use_packed_fp16 = (
+            kv_cache_mode is None
+            and torch.is_tensor(image_rotary_emb)
+            and image_rotary_emb.ndim == 3
+            and hidden_states.is_cuda
+        )
         if use_packed_fp16:
             batch_size = hidden_states.shape[0]
             num_tokens = hidden_states.shape[1]

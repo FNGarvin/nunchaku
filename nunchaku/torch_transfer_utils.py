@@ -8,7 +8,6 @@ from typing import Any, Literal
 import torch
 from torch import nn
 
-
 DEFAULT_PIPELINE_COMPONENT_ATTRS: tuple[str, ...] = ("text_encoder", "text_encoder_2", "vae", "unet", "transformer")
 _PRETOUCHED_SIGNATURE_ATTR = "_nunchaku_pretouched_cpu_signature"
 _PIPELINE_PRETOUCH_DECISIONS_ATTR = "_nunchaku_pretouch_auto_decisions"
@@ -81,7 +80,9 @@ def _scan_module_cpu_tensors(module: nn.Module) -> tuple[list[torch.Tensor], _Cp
     tensors: list[torch.Tensor] = []
     signature: list[tuple[str, str, tuple[int, ...], str, int]] = []
     for submodule in module.modules():
-        for name, tensor in list(submodule.named_parameters(recurse=False)) + list(submodule.named_buffers(recurse=False)):
+        for name, tensor in list(submodule.named_parameters(recurse=False)) + list(
+            submodule.named_buffers(recurse=False)
+        ):
             if tensor.device.type != "cpu" or tensor.numel() == 0:
                 continue
             tensors.append(tensor)

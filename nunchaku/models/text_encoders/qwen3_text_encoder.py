@@ -3,7 +3,6 @@ from __future__ import annotations
 import typing as tp
 
 import torch
-
 from transformers.models.qwen3.configuration_qwen3 import Qwen3Config
 from transformers.models.qwen3.modeling_qwen3 import Qwen3Model
 
@@ -39,8 +38,7 @@ class NunchakuQwen3TextEncoderModel(BaseNunchakuQwenEncoderModel):
             )
         if not isinstance(rope_parameters, dict) or "rope_theta" not in rope_parameters:
             raise ValueError(
-                "Invalid `rope_parameters` in exported Qwen3 text metadata. "
-                "Expected a dict containing `rope_theta`."
+                "Invalid `rope_parameters` in exported Qwen3 text metadata. " "Expected a dict containing `rope_theta`."
             )
 
     def forward(
@@ -75,16 +73,13 @@ class NunchakuQwen3TextEncoderModel(BaseNunchakuQwenEncoderModel):
             "labels": labels,
         }
         unsupported = [
-            name
-            for name, value in explicit_values.items()
-            if name in _TEXT_ONLY_UNSUPPORTED_ARGS and value is not None
+            name for name, value in explicit_values.items() if name in _TEXT_ONLY_UNSUPPORTED_ARGS and value is not None
         ]
         if isinstance(logits_to_keep, torch.Tensor) or int(logits_to_keep) != 0:
             unsupported.append("logits_to_keep")
         if unsupported:
             raise NotImplementedError(
-                f"{type(self).__name__} only supports the text-only path; "
-                f"unsupported kwargs: {sorted(unsupported)}"
+                f"{type(self).__name__} only supports the text-only path; " f"unsupported kwargs: {sorted(unsupported)}"
             )
         return self.model(
             input_ids=input_ids,

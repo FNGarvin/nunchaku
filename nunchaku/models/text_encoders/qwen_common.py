@@ -44,9 +44,11 @@ _ROTARY_MATERIALIZERS: dict[str, RotaryMaterializerFn] = {}
 
 def register_rotary_materializer(class_name: str):
     """Decorator that registers a rotary-buffer materializer for *class_name*."""
+
     def decorator(fn: RotaryMaterializerFn) -> RotaryMaterializerFn:
         _ROTARY_MATERIALIZERS[class_name] = fn
         return fn
+
     return decorator
 
 
@@ -95,6 +97,7 @@ def _materialize_qwen_rotary_buffer(
 # Data classes
 # ---------------------------------------------------------------------------
 
+
 @dataclass(slots=True)
 class NunchakuQwenCheckpointMetadata:
     config: dict[str, tp.Any]
@@ -109,6 +112,7 @@ class NunchakuQwenCheckpointMetadata:
 # ---------------------------------------------------------------------------
 # P0 + P2: Unified base class with hook methods
 # ---------------------------------------------------------------------------
+
 
 class BaseNunchakuQwenEncoderModel(PreTrainedModel):
     """Unified base class for all Nunchaku Qwen encoder runtimes.
@@ -168,8 +172,7 @@ class BaseNunchakuQwenEncoderModel(PreTrainedModel):
             )
         if not isinstance(rope_scaling, dict) or "mrope_section" not in rope_scaling:
             raise ValueError(
-                "Invalid `rope_scaling` in exported Qwen text metadata. "
-                "Expected a dict containing `mrope_section`."
+                "Invalid `rope_scaling` in exported Qwen text metadata. " "Expected a dict containing `mrope_section`."
             )
 
     # -- Hook: runtime config / model creation --------------------------------
@@ -258,6 +261,7 @@ class BaseNunchakuQwenEncoderModel(PreTrainedModel):
 # Checkpoint helpers (unchanged)
 # ---------------------------------------------------------------------------
 
+
 def _parse_json_metadata(metadata: dict[str, str], key: str, default: tp.Any) -> tp.Any:
     value = metadata.get(key)
     if value is None or not str(value).strip():
@@ -293,8 +297,12 @@ def load_qwen_checkpoint_metadata(handle: safetensors.safe_open) -> NunchakuQwen
     return NunchakuQwenCheckpointMetadata(
         config=tp.cast(dict[str, tp.Any], config if isinstance(config, dict) else {}),
         base_text_config=tp.cast(dict[str, tp.Any], base_text_config if isinstance(base_text_config, dict) else {}),
-        base_vision_config=tp.cast(dict[str, tp.Any], base_vision_config if isinstance(base_vision_config, dict) else {}),
-        quantization_config=tp.cast(dict[str, tp.Any], quantization_config if isinstance(quantization_config, dict) else {}),
+        base_vision_config=tp.cast(
+            dict[str, tp.Any], base_vision_config if isinstance(base_vision_config, dict) else {}
+        ),
+        quantization_config=tp.cast(
+            dict[str, tp.Any], quantization_config if isinstance(quantization_config, dict) else {}
+        ),
         text_quantization_config=tp.cast(
             dict[str, tp.Any], text_quantization_config if isinstance(text_quantization_config, dict) else {}
         ),
@@ -321,7 +329,11 @@ def build_full_qwen_config_dict(metadata: NunchakuQwenCheckpointMetadata) -> dic
             config["rope_scaling"] = metadata.base_text_config["rope_scaling"]
         elif metadata.config.get("rope_scaling") is not None:
             config["rope_scaling"] = metadata.config["rope_scaling"]
-    if isinstance(config.get("text_config"), dict) and "rope_scaling" not in config["text_config"] and config.get("rope_scaling") is not None:
+    if (
+        isinstance(config.get("text_config"), dict)
+        and "rope_scaling" not in config["text_config"]
+        and config.get("rope_scaling") is not None
+    ):
         merged_text_config = dict(config["text_config"])
         merged_text_config["rope_scaling"] = config["rope_scaling"]
         config["text_config"] = merged_text_config
@@ -332,13 +344,12 @@ def build_full_qwen_config_dict(metadata: NunchakuQwenCheckpointMetadata) -> dic
 # Quantization helpers (unchanged)
 # ---------------------------------------------------------------------------
 
+
 def collect_qwen_quantized_prefixes(keys: tp.Iterable[str]) -> set[str]:
     return {key[: -len(".qweight")] for key in keys if key.endswith(".qweight")}
 
 
-def collect_required_qwen_quantized_prefixes(
-    handle: safetensors.safe_open, *, runtime_display_name: str
-) -> set[str]:
+def collect_required_qwen_quantized_prefixes(handle: safetensors.safe_open, *, runtime_display_name: str) -> set[str]:
     quantized_prefixes = collect_qwen_quantized_prefixes(handle.keys())
     if not quantized_prefixes:
         raise ValueError(
@@ -412,6 +423,7 @@ def _resolve_qwen_runtime_group_size(metadata: NunchakuQwenCheckpointMetadata) -
 # ---------------------------------------------------------------------------
 # Tensor transfer helpers (unchanged)
 # ---------------------------------------------------------------------------
+
 
 def _maybe_pin_tensor(tensor: torch.Tensor, *, enabled: bool) -> torch.Tensor:
     if not enabled or tensor.device.type != "cpu" or tensor.numel() == 0:
@@ -488,8 +500,7 @@ def patch_qwen_runtime_linears(
         _replace_child_module(module, module_name, qmodule)
     if missing:
         raise RuntimeError(
-            "Checkpoint expects quantized Qwen linears that were not found in the runtime model: "
-            f"{missing[:20]}"
+            "Checkpoint expects quantized Qwen linears that were not found in the runtime model: " f"{missing[:20]}"
         )
 
 
