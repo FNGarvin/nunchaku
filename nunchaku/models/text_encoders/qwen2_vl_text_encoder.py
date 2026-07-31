@@ -3,7 +3,6 @@ from __future__ import annotations
 import typing as tp
 
 import torch
-
 from transformers.models.qwen2_5_vl.configuration_qwen2_5_vl import Qwen2_5_VLTextConfig as QwenTextConfig
 from transformers.models.qwen2_5_vl.modeling_qwen2_5_vl import Qwen2_5_VLTextModel as QwenTextModel
 
@@ -39,8 +38,7 @@ class NunchakuQwen2VLTextEncoderModel(BaseNunchakuQwenEncoderModel):
             )
         if not isinstance(rope_scaling, dict) or "mrope_section" not in rope_scaling:
             raise ValueError(
-                "Invalid `rope_scaling` in exported Qwen text metadata. "
-                "Expected a dict containing `mrope_section`."
+                "Invalid `rope_scaling` in exported Qwen text metadata. " "Expected a dict containing `mrope_section`."
             )
 
     def forward(
@@ -75,9 +73,7 @@ class NunchakuQwen2VLTextEncoderModel(BaseNunchakuQwenEncoderModel):
             "labels": labels,
         }
         unsupported = [
-            name
-            for name, value in explicit_values.items()
-            if name in _TEXT_ONLY_UNSUPPORTED_ARGS and value is not None
+            name for name, value in explicit_values.items() if name in _TEXT_ONLY_UNSUPPORTED_ARGS and value is not None
         ]
         if isinstance(logits_to_keep, torch.Tensor) or int(logits_to_keep) != 0:
             unsupported.append("logits_to_keep")

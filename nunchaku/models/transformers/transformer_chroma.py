@@ -105,6 +105,7 @@ def _apply_rotary_emb(x: torch.Tensor, freqs_cis: torch.Tensor) -> torch.Tensor:
         freqs_cis: (S, D/2, 2) or broadcastable rotary embedding (sin, cos stacked).
     """
     from diffusers.models.embeddings import apply_rotary_emb
+
     return apply_rotary_emb(x, freqs_cis, sequence_dim=1)
 
 
@@ -196,8 +197,19 @@ def _mask_to_4d(attention_mask):
 
 
 class NunchakuChromaSingleTransformerBlock(nn.Module):
-    def __init__(self, *, dim: int, num_attention_heads: int, attention_head_dim: int, mlp_ratio: float,
-                 rank: int, precision: str, device, dtype, eps: float = 1e-6):
+    def __init__(
+        self,
+        *,
+        dim: int,
+        num_attention_heads: int,
+        attention_head_dim: int,
+        mlp_ratio: float,
+        rank: int,
+        precision: str,
+        device,
+        dtype,
+        eps: float = 1e-6,
+    ):
         super().__init__()
         from diffusers.models.transformers.transformer_chroma import ChromaAdaLayerNormZeroSinglePruned
 
@@ -223,8 +235,12 @@ class NunchakuChromaSingleTransformerBlock(nn.Module):
         mlp_out = self.mlp_fc2(mlp_hidden)
 
         query, key, value = _qkv_norm_rotary(
-            norm_hidden_states, self.qkv_proj, self.attn["norm_q"], self.attn["norm_k"],
-            image_rotary_emb, self.heads,
+            norm_hidden_states,
+            self.qkv_proj,
+            self.attn["norm_q"],
+            self.attn["norm_k"],
+            image_rotary_emb,
+            self.heads,
         )
         attn_out = _dispatch_attention(query, key, value, attention_mask_1d)
         attn_out = attn_out.flatten(2, 3).to(query.dtype)
@@ -237,8 +253,18 @@ class NunchakuChromaSingleTransformerBlock(nn.Module):
 
 
 class NunchakuChromaTransformerBlock(nn.Module):
-    def __init__(self, *, dim: int, num_attention_heads: int, attention_head_dim: int,
-                 rank: int, precision: str, device, dtype, eps: float = 1e-6):
+    def __init__(
+        self,
+        *,
+        dim: int,
+        num_attention_heads: int,
+        attention_head_dim: int,
+        rank: int,
+        precision: str,
+        device,
+        dtype,
+        eps: float = 1e-6,
+    ):
         super().__init__()
         from diffusers.models.transformers.transformer_chroma import ChromaAdaLayerNormZeroPruned
 
@@ -264,8 +290,7 @@ class NunchakuChromaTransformerBlock(nn.Module):
         self.mlp_context_fc2 = _make_svdq_linear(4 * dim, dim, **lin)
         self.mlp_context_fc2.act_unsigned = False
 
-    def forward(self, hidden_states, encoder_hidden_states, temb, image_rotary_emb=None,
-                attention_mask_1d=None):
+    def forward(self, hidden_states, encoder_hidden_states, temb, image_rotary_emb=None, attention_mask_1d=None):
         temb_img, temb_txt = temb[:, :6], temb[:, 6:]
         norm_hidden_states, gate_msa, shift_mlp, scale_mlp, gate_mlp = self.norm1(hidden_states, emb=temb_img)
         norm_encoder_hidden_states, c_gate_msa, c_shift_mlp, c_scale_mlp, c_gate_mlp = self.norm1_context(
@@ -279,8 +304,12 @@ class NunchakuChromaTransformerBlock(nn.Module):
             norm_hidden_states, self.qkv_proj, self.attn["norm_q"], self.attn["norm_k"], rotary_img, self.heads
         )
         c_query, c_key, c_value = _qkv_norm_rotary(
-            norm_encoder_hidden_states, self.qkv_proj_context,
-            self.attn["norm_added_q"], self.attn["norm_added_k"], rotary_txt, self.heads,
+            norm_encoder_hidden_states,
+            self.qkv_proj_context,
+            self.attn["norm_added_q"],
+            self.attn["norm_added_k"],
+            rotary_txt,
+            self.heads,
         )
         query = torch.cat([c_query, query], dim=1)
         key = torch.cat([c_key, key], dim=1)
@@ -339,11 +368,17 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
         approx_layers = int(config.get("approximator_layers", 5))
 
         self.register_to_config(
-            patch_size=patch_size, in_channels=in_channels, out_channels=out_channels,
-            num_layers=num_layers, num_single_layers=num_single_layers,
-            attention_head_dim=attention_head_dim, num_attention_heads=num_attention_heads,
-            joint_attention_dim=joint_attention_dim, axes_dims_rope=axes_dims_rope,
-            approximator_num_channels=approx_channels, approximator_hidden_dim=approx_hidden,
+            patch_size=patch_size,
+            in_channels=in_channels,
+            out_channels=out_channels,
+            num_layers=num_layers,
+            num_single_layers=num_single_layers,
+            attention_head_dim=attention_head_dim,
+            num_attention_heads=num_attention_heads,
+            joint_attention_dim=joint_attention_dim,
+            axes_dims_rope=axes_dims_rope,
+            approximator_num_channels=approx_channels,
+            approximator_hidden_dim=approx_hidden,
             approximator_layers=approx_layers,
         )
         self.nunchaku_precision = str(precision)
@@ -357,26 +392,44 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
             return m.to(device=device, dtype=dtype)
 
         self.pos_embed = _to(FluxPosEmbed(theta=10000, axes_dim=axes_dims_rope))
-        self.time_text_embed = _to(ChromaCombinedTimestepTextProjEmbeddings(
-            num_channels=approx_channels // 4,
-            out_dim=3 * num_single_layers + 2 * 6 * num_layers + 2,
-        ))
-        self.distilled_guidance_layer = _to(ChromaApproximator(
-            in_dim=approx_channels, out_dim=inner_dim, hidden_dim=approx_hidden, n_layers=approx_layers,
-        ))
+        self.time_text_embed = _to(
+            ChromaCombinedTimestepTextProjEmbeddings(
+                num_channels=approx_channels // 4,
+                out_dim=3 * num_single_layers + 2 * 6 * num_layers + 2,
+            )
+        )
+        self.distilled_guidance_layer = _to(
+            ChromaApproximator(
+                in_dim=approx_channels,
+                out_dim=inner_dim,
+                hidden_dim=approx_hidden,
+                n_layers=approx_layers,
+            )
+        )
         self.context_embedder = _to(nn.Linear(joint_attention_dim, inner_dim, bias=True))
         self.x_embedder = _to(nn.Linear(in_channels, inner_dim, bias=True))
 
-        block_kw = dict(num_attention_heads=num_attention_heads, attention_head_dim=attention_head_dim,
-                        rank=rank, precision=precision, device=device, dtype=dtype)
-        self.transformer_blocks = nn.ModuleList([
-            NunchakuChromaTransformerBlock(dim=inner_dim, **block_kw) for _ in range(num_layers)
-        ])
-        self.single_transformer_blocks = nn.ModuleList([
-            NunchakuChromaSingleTransformerBlock(dim=inner_dim, mlp_ratio=4.0, **block_kw) for _ in range(num_single_layers)
-        ])
+        block_kw = dict(
+            num_attention_heads=num_attention_heads,
+            attention_head_dim=attention_head_dim,
+            rank=rank,
+            precision=precision,
+            device=device,
+            dtype=dtype,
+        )
+        self.transformer_blocks = nn.ModuleList(
+            [NunchakuChromaTransformerBlock(dim=inner_dim, **block_kw) for _ in range(num_layers)]
+        )
+        self.single_transformer_blocks = nn.ModuleList(
+            [
+                NunchakuChromaSingleTransformerBlock(dim=inner_dim, mlp_ratio=4.0, **block_kw)
+                for _ in range(num_single_layers)
+            ]
+        )
 
-        self.norm_out = _to(ChromaAdaLayerNormContinuousPruned(inner_dim, inner_dim, elementwise_affine=False, eps=1e-6))
+        self.norm_out = _to(
+            ChromaAdaLayerNormContinuousPruned(inner_dim, inner_dim, elementwise_affine=False, eps=1e-6)
+        )
         self.proj_out = _to(nn.Linear(inner_dim, patch_size * patch_size * out_channels, bias=True))
 
         self.encoder_hid_proj = None
@@ -395,14 +448,24 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
         if offload:
             use_pin_memory = kwargs.get("use_pin_memory", True)
             num_blocks_on_gpu = kwargs.get("num_blocks_on_gpu", 1)
-            on_gpu = [self.pos_embed, self.time_text_embed, self.distilled_guidance_layer,
-                      self.context_embedder, self.x_embedder, self.norm_out, self.proj_out]
+            on_gpu = [
+                self.pos_embed,
+                self.time_text_embed,
+                self.distilled_guidance_layer,
+                self.context_embedder,
+                self.x_embedder,
+                self.norm_out,
+                self.proj_out,
+            ]
             self.transformer_block_offload_manager = CPUOffloadManager(
-                self.transformer_blocks, use_pin_memory=use_pin_memory,
-                on_gpu_modules=on_gpu, num_blocks_on_gpu=num_blocks_on_gpu,
+                self.transformer_blocks,
+                use_pin_memory=use_pin_memory,
+                on_gpu_modules=on_gpu,
+                num_blocks_on_gpu=num_blocks_on_gpu,
             )
             self.single_transformer_block_offload_manager = CPUOffloadManager(
-                self.single_transformer_blocks, use_pin_memory=use_pin_memory,
+                self.single_transformer_blocks,
+                use_pin_memory=use_pin_memory,
                 num_blocks_on_gpu=num_blocks_on_gpu,
             )
         else:
@@ -487,10 +550,17 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
 
     @classmethod
     def from_pretrained(
-        cls, pretrained_model_name_or_path: str | Path, *,
-        device: str = "cuda", torch_dtype: Any = None, precision: str | None = None,
-        rank: int | None = None, pin_memory: bool | str = "auto",
-        offload: bool = False, verbose: bool = True, return_report: bool = False,
+        cls,
+        pretrained_model_name_or_path: str | Path,
+        *,
+        device: str = "cuda",
+        torch_dtype: Any = None,
+        precision: str | None = None,
+        rank: int | None = None,
+        pin_memory: bool | str = "auto",
+        offload: bool = False,
+        verbose: bool = True,
+        return_report: bool = False,
     ):
         from nunchaku.models.transformers.utils import patch_scale_key
         from nunchaku.utils import get_precision_from_quantization_config, load_state_dict_in_safetensors
@@ -520,8 +590,13 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
         if rank is not None and int(rank) != int(inferred_rank):
             raise ValueError(f"rank mismatch: {rank} vs checkpoint {inferred_rank}")
 
-        model = cls(config=config, rank=inferred_rank, precision=str(inferred_precision),
-                    device=torch.device(device), dtype=torch_dtype)
+        model = cls(
+            config=config,
+            rank=inferred_rank,
+            precision=str(inferred_precision),
+            device=torch.device(device),
+            dtype=torch_dtype,
+        )
 
         patch_scale_key(model, sd)
         wanted = set(model.state_dict().keys())
@@ -549,11 +624,18 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
     _sequential_offload_warned: bool = False
 
     def forward(
-        self, hidden_states, encoder_hidden_states=None, timestep=None,
-        img_ids=None, txt_ids=None, attention_mask=None,
+        self,
+        hidden_states,
+        encoder_hidden_states=None,
+        timestep=None,
+        img_ids=None,
+        txt_ids=None,
+        attention_mask=None,
         joint_attention_kwargs: Optional[dict[str, Any]] = None,
-        controlnet_block_samples=None, controlnet_single_block_samples=None,
-        return_dict: bool = True, controlnet_blocks_repeat: bool = False,
+        controlnet_block_samples=None,
+        controlnet_single_block_samples=None,
+        return_dict: bool = True,
+        controlnet_blocks_repeat: bool = False,
     ):
         del controlnet_blocks_repeat
 
@@ -578,7 +660,6 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
 
         hidden_states = self.x_embedder(hidden_states)
         timestep = timestep.to(hidden_states.dtype) * 1000
-        batch_size = int(hidden_states.shape[0])
 
         pooled_temb = self.distilled_guidance_layer(self.time_text_embed(timestep))
         encoder_hidden_states = self.context_embedder(encoder_hidden_states)
@@ -587,7 +668,6 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
         image_rotary_emb = self.pos_embed(ids)
 
         txt_tokens = int(encoder_hidden_states.shape[1])
-        img_tokens = int(hidden_states.shape[1])
         attn_mask_1d = attention_mask
 
         freqs_cos, freqs_sin = image_rotary_emb
@@ -607,11 +687,15 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
             img_mod = img_offset + 6 * i
             txt_mod = txt_offset + 6 * i
             temb = torch.cat(
-                (pooled_temb[:, img_mod : img_mod + 6], pooled_temb[:, txt_mod : txt_mod + 6]), dim=1,
+                (pooled_temb[:, img_mod : img_mod + 6], pooled_temb[:, txt_mod : txt_mod + 6]),
+                dim=1,
             )
             encoder_hidden_states, hidden_states = block(
-                hidden_states=hidden_states, encoder_hidden_states=encoder_hidden_states, temb=temb,
-                image_rotary_emb=(rotary_emb_img, rotary_emb_txt), attention_mask_1d=attn_mask_1d,
+                hidden_states=hidden_states,
+                encoder_hidden_states=encoder_hidden_states,
+                temb=temb,
+                image_rotary_emb=(rotary_emb_img, rotary_emb_txt),
+                attention_mask_1d=attn_mask_1d,
             )
 
         hidden_states = torch.cat([encoder_hidden_states, hidden_states], dim=1)
@@ -619,7 +703,9 @@ class NunchakuChromaTransformer2dModel(ModelMixin, ConfigMixin):
         for i, block in self._iter_blocks(self.single_transformer_blocks, single_mgr):
             temb = pooled_temb[:, 3 * i : 3 * i + 3]
             hidden_states = block(
-                hidden_states=hidden_states, temb=temb, image_rotary_emb=rotary_emb_single,
+                hidden_states=hidden_states,
+                temb=temb,
+                image_rotary_emb=rotary_emb_single,
                 attention_mask_1d=attn_mask_1d,
             )
 
