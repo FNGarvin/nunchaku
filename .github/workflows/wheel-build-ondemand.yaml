@@ -80,6 +80,12 @@ jobs:
               \$PYROOT/bin/pip install --no-cache-dir build ninja wheel setuptools packaging
               export NUNCHAKU_INSTALL_MODE=ALL
               export NUNCHAKU_BUILD_WHEELS=1
+              # ALL mode compiles every source file for 6 SM archs; MAX_JOBS caps ninja to one file at
+              # a time, but nvcc itself still fans out --threads=<archs> per file unless overridden.
+              # Both are forced to 1 so at most one nvcc frontend runs at a time -- these runners OOM
+              # otherwise (kernel-killed docker container / cudafe++ access violations under load).
+              export MAX_JOBS=1
+              export NUNCHAKU_NVCC_THREADS=1
               \$PYROOT/bin/python -m build --wheel --no-isolation
             "
       - name: Install CUDA toolkit
@@ -118,6 +124,10 @@ jobs:
           set NUNCHAKU_BUILD_WHEELS=1
           set NVCC_PREPEND_FLAGS=-allow-unsupported-compiler
           set DISTUTILS_USE_SDK=1
+          rem Same OOM guard as the Linux job: force fully-serial compilation (one file, one arch,
+          rem at a time) so nvcc's per-file thread fan-out can't stack with ninja's job parallelism.
+          set MAX_JOBS=1
+          set NUNCHAKU_NVCC_THREADS=1
 
           if exist build rd /s /q build
           python -m build --wheel --no-isolation

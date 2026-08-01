@@ -172,6 +172,12 @@ class NunchakuFlux2Attention(Flux2Attention):
             and len(image_rotary_emb) == 2
             and image_rotary_emb[0].ndim == 3
             and hidden_states.is_cuda
+            # This path pre-slices its query/key/value output buffers by attn_tokens (not the padded
+            # num_tokens_pad stride), which only lines up correctly for a batch of 1 -- real batches
+            # (CFG stacking positive/negative, or batch_size > 1) silently corrupt into NaN. Fall
+            # through to the general dispatch_attention_fn path below instead, which allocates its
+            # output fresh per call and is batch-safe.
+            and hidden_states.shape[0] == 1
         )
         if use_packed_fp16:
             batch_size = hidden_states.shape[0]
@@ -390,6 +396,8 @@ class NunchakuFlux2ParallelSelfAttention(Flux2ParallelSelfAttention):
             and torch.is_tensor(image_rotary_emb)
             and image_rotary_emb.ndim == 3
             and hidden_states.is_cuda
+            # Same batch-of-1-only limitation as NunchakuFlux2Attention's packed path above.
+            and hidden_states.shape[0] == 1
         )
         if use_packed_fp16:
             batch_size = hidden_states.shape[0]
@@ -674,6 +682,17 @@ class NunchakuFlux2Transformer2DModel(Flux2Transformer2DModel, NunchakuModelLoad
                 torch.cat([text_rotary_emb[1], image_rotary_emb[1]], dim=0),
             )
         )
+        # img_ids/txt_ids are batch-independent (same spatial/sequence layout for every sample), so the
+        # packed rotary tensors above are always built for a batch of 1. The fused_qkv_norm_rottary CUDA
+        # path multiplies M = hidden_states.shape[0] * seq_len and asserts it against
+        # rotary_emb.shape[0] * rotary_emb.shape[1], so real batches (e.g. CFG stacking positive/negative,
+        # or batch_size > 1) need the packed rotary tensors expanded to match -- the kernel does not
+        # broadcast a batch-of-1 rotary embedding itself.
+        batch_size = hidden_states.shape[0]
+        if batch_size > 1:
+            rotary_emb_img = rotary_emb_img.expand(batch_size, -1, -1).contiguous()
+            rotary_emb_txt = rotary_emb_txt.expand(batch_size, -1, -1).contiguous()
+            rotary_emb_single = rotary_emb_single.expand(batch_size, -1, -1).contiguous()
         kv_attn_kwargs = joint_attention_kwargs
 
         if self.offload:
